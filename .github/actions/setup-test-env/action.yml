@@ -16,6 +16,10 @@
 
 name: 'Setup test environment'
 description: 'Disables testcontainers startup checks and sets up docker.io mirror'
+inputs:
+  configure-docker-mirror:
+    description: 'Set up the docker.io mirror in the Docker daemon ("true" or "false")'
+    default: 'true'
 runs:
   using: "composite"
   steps:
@@ -30,6 +34,8 @@ runs:
 
     - name: Setup docker.io mirror
       shell: bash
+      env:
+        INPUT_CONFIGURE_DOCKER_MIRROR: ${{ inputs.configure-docker-mirror }}
       run: |
         cat > docker-io-mirror.conf <<!
         [[registry]]
@@ -42,6 +48,19 @@ runs:
         !
         sudo mv docker-io-mirror.conf /etc/containers/registries.conf.d/
 
+        echo "::group::Added docker.io mirror"
+        cat /etc/containers/registries.conf.d/docker-io-mirror.conf
+        echo "::endgroup::"
+
+        # A job that logs in to Docker Hub turns this off. The Docker daemon still pulls images after
+        # the login, such as moby/buildkit, and only the containerd image store is sure to keep the
+        # login away from the mirror.
+        case "$INPUT_CONFIGURE_DOCKER_MIRROR" in
+          true) ;;
+          false) docker info; exit 0 ;;
+          *) echo "::error::configure-docker-mirror must be true or false"; exit 1 ;;
+        esac
+
         # Docker does not read the file above. It needs the mirror in its own configuration, and
         # falls back to docker.io when the mirror does not have an image or returns an error.
         sudo mkdir -p /etc/docker
@@ -49,8 +68,7 @@ runs:
         sudo jq '."registry-mirrors" = ["https://mirror.gcr.io"]' /etc/docker/daemon.json > docker-daemon.json
         sudo mv docker-daemon.json /etc/docker/daemon.json
 
-        echo "::group::Added docker.io mirror"
-        cat /etc/containers/registries.conf.d/docker-io-mirror.conf 
+        echo "::group::Added docker.io mirror to Docker"
         cat /etc/docker/daemon.json
         echo "::endgroup::"
 

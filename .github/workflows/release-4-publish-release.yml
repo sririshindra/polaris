@@ -52,6 +52,9 @@ jobs:
 
       - name: Setup test environment
         uses: $/.github/actions/setup-test-env
+        with:
+          # This job logs in to Docker Hub, so keep the Docker daemon away from the mirror
+          configure-docker-mirror: 'false'
 
       - name: Configure Git
         run: |
